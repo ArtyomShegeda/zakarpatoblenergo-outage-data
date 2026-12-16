@@ -7,7 +7,7 @@ on:
       - ".github/workflows/update-schedule.yml"
       - "scripts/**"
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-57/5 * * * *"
   workflow_dispatch:
 
 permissions:
