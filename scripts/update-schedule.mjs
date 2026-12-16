@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC_DIR = join(ROOT, "public");
 const API_HOST = "api-outage-zakarpat-energy.inneti.net";
+const PAGES_MANIFEST_URL = "https://artyomshegeda.github.io/zakarpatoblenergo-outage-data/schedule.json";
 const API_URL = `https://${API_HOST}/api/options?option_key%5B%5D=pw_gpv_image_today&option_key%5B%5D=pw_gpv_image_tomorrow`;
 const USER_AGENT =
   "ZakarpatoblenergoOutageSchedulePublisher/1.0 (+https://github.com/ArtyomShegeda/zakarpatoblenergo-outage-data)";
@@ -26,15 +27,19 @@ function sha256(bytes) {
 }
 
 function getKyivDate(offsetDays = 0) {
-  const date = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Kyiv",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(date);
+  }).formatToParts(new Date());
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}`;
+  const calendarDate = new Date(Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day) + offsetDays,
+  ));
+  return calendarDate.toISOString().slice(0, 10);
 }
 
 async function fetchWithRetry(url, options, attempts = 3) {
@@ -179,10 +184,23 @@ async function downloadImage(option, label) {
 }
 
 async function readPreviousManifest() {
+  const response = await fetch(PAGES_MANIFEST_URL, {
+    headers: { Accept: "application/json", "Cache-Control": "no-cache", "User-Agent": USER_AGENT },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  // A 404 is expected before the first successful Pages deployment.
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Unable to read the previous Pages manifest: HTTP ${response.status}`);
+  }
+
+  const bytes = await readLimited(response, MAX_API_BYTES, "Previous Pages manifest");
   try {
-    return JSON.parse(await readFile(join(PUBLIC_DIR, "schedule.json"), "utf8"));
+    return JSON.parse(bytes.toString("utf8"));
   } catch {
-    return null;
+    throw new Error("Previously published Pages manifest contains invalid JSON");
   }
 }
 
