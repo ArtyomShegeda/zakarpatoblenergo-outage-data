@@ -1,6 +1,11 @@
 name: Update and publish schedule
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update-schedule.yml"
+      - "scripts/**"
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
