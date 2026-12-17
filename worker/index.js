@@ -1,4 +1,4 @@
-const API_HOST = "api-outage-zakar-energy.inneti.net";
+const API_HOST = "api-outage-zakarpat-energy.inneti.net";
 const API_URL = `https://${API_HOST}/api/options?option_key%5B%5D=pw_gpv_image_today&option_key%5B%5D=pw_gpv_image_tomorrow`;
 const OWNER = "ArtyomShegeda";
 const REPOSITORY = "zakarpatoblenergo-outage-data";
@@ -115,7 +115,7 @@ async function fetchOptions() {
       Accept: "application/ld+json, application/json",
       "User-Agent": USER_AGENT,
     },
-    redirect: "error",
+    redirect: "follow",
   });
   const bytes = await readLimited(response, MAX_API_BYTES, "Options API response");
   let root;
@@ -179,7 +179,7 @@ async function downloadImage(option, label) {
       Accept: "image/png",
       "User-Agent": USER_AGENT,
     },
-    redirect: "error",
+    redirect: "follow",
   });
   const bytes = await readLimited(response, MAX_IMAGE_BYTES, label);
   const dimensions = validatePng(bytes, label);
@@ -294,7 +294,7 @@ async function publishGitCommit(env, files, removeTomorrow) {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ base_tree: parent.commit.tree.sha, tree: entries }),
+      body: JSON.stringify({ base_tree: parent.tree.sha, tree: entries }),
     },
   );
   const commit = await githubRequest(
