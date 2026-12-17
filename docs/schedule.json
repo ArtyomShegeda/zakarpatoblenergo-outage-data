@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": 3,
+  "publishedAt": "2026-12-17T21:40:58.881Z",
+  "timezone": "Europe/Kyiv",
+  "source": "Zakarpattiaoblenergo / Inneti public options API",
+  "today": {
+    "expectedDate": "2026-12-17",
+    "sha256": "822f5a56a1d455234ab019bde241c40beb3c244e071a226ddd862ed7522e7c0b",
+    "width": 2020,
+    "height": 530,
+    "optionChangedAt": "2026-12-16T20:08:40+00:00",
+    "file": "today.png"
+  },
+  "tomorrow": {
+    "expectedDate": "2026-12-18",
+    "sha256": "360fce7781466ba875e62e7ef5ed1cf47ace8053dba506a09935ee2e033271fe",
+    "width": 2020,
+    "height": 530,
+    "optionChangedAt": "2026-12-17T22:10:48+00:00",
+    "file": "tomorrow.png"
+  }
+}
