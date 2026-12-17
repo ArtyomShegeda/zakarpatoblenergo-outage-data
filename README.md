@@ -2,7 +2,7 @@
 
 This public repository publishes the latest schedule chart images and a JSON manifest for the Android app.
 
-The source collector runs in GitHub Actions every five minutes. It reads the public Inneti options API, downloads the current PNG charts, validates their PNG signature and dimensions, calculates SHA-256 hashes, and deploys the static `public/` directory to GitHub Pages.
+The schedule collector runs as a Cloudflare Worker Cron Trigger every five minutes. It reads the public Inneti options API, downloads the current PNG charts, validates their PNG signature and dimensions, calculates SHA-256 hashes, and publishes changed data to this repository through one atomic Git commit. GitHub Pages serves the `docs/` directory from the `main` branch.
 
 The Android app can consume the manifest and images over HTTPS. The app remains responsible for validating the chart date and parsing the 48 half-hour states. Its direct Inneti integration remains available as a fallback.
 
@@ -12,18 +12,47 @@ The Android app can consume the manifest and images over HTTPS. The app remains 
 - `/today.png` — today's source chart.
 - `/tomorrow.png` — tomorrow's source chart when available.
 
-## GitHub setup
+The public URLs remain:
 
-1. In repository **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**.
-2. Ensure Actions are enabled for this repository.
-3. Run **Update and publish schedule → Run workflow** once, or wait for the five-minute schedule.
-4. After the first successful deployment, the Pages URL is `https://artyomshegeda.github.io/zakarpatoblenergo-outage-data/`.
+- https://artyomshegeda.github.io/zakarpatoblenergo-outage-data/schedule.json
+- https://artyomshegeda.github.io/zakarpatoblenergo-outage-data/today.png
+- https://artyomshegeda.github.io/zakarpatoblenergo-outage-data/tomorrow.png
 
-The workflow uses the automatically provided `GITHUB_TOKEN`; no personal access token or secret is required.
+## Deployment
+
+### GitHub Pages
+
+In repository **Settings → Pages → Build and deployment**:
+
+1. Set **Source** to **Deploy from a branch**.
+2. Select branch `main`.
+3. Select folder `/docs`.
+4. Save.
+
+The Worker writes `docs/schedule.json`, `docs/today.png` and, when available, `docs/tomorrow.png` in one Git commit. Pages therefore builds each publication from a consistent repository snapshot.
+
+### Cloudflare Worker
+
+The Worker source is `worker/index.js`; its Wrangler configuration is `wrangler.toml`.
+
+1. Create or open the Worker named `zakarpatoblenergo-outage-publisher`.
+2. Deploy the contents of `worker/index.js`.
+3. Add a Worker secret named `GH_TOKEN`. It must be a fine-grained GitHub token restricted to this repository with **Contents: Read and write** and **Metadata: Read-only**.
+4. Add the Cron Trigger `*/5 * * * *` (every five minutes).
+5. Save and deploy, then inspect the Worker logs after the first scheduled run.
+
+Never put the token in source code, ordinary variables, or this repository. The token is used only to create Git objects and advance the `main` branch.
+
+The Worker uses the Git Data API to create image blobs, a manifest blob, one tree and one commit. It advances `main` with a non-force update; if another invocation has already advanced the branch, the stale update is rejected instead of overwriting the newer commit. The next Cron run retries from the latest branch state.
+
+### GitHub Actions
+
+GitHub Actions is retained only for JavaScript syntax validation. It no longer performs schedule collection or Pages deployment. The previous five-minute Actions schedule has been removed to avoid competing publishers.
 
 ## Update policy
 
-- The collector checks the source every five minutes.
-- It deploys only when a chart hash or expected schedule date changes.
+- The Worker checks the source every five minutes.
+- It publishes only when an image hash or expected Kyiv date changes, and always performs the initial migration into `docs/`.
 - A failed or invalid fetch does not replace the last published data.
+- Today's chart is mandatory; tomorrow's chart is optional.
 - The current chart images are distributed as-is. Date recognition and outage-grid interpretation remain client-side responsibilities.
