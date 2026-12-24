@@ -418,7 +418,7 @@ async function runPublisher(env) {
       ...(tomorrowImage
         ? [{ name: "tomorrow.png", content: toBase64(tomorrowImage.bytes), encoding: "base64" }]
         : []),
-      { name: "schedule.json", content: JSON.stringify(manifest, null, 2) + "\\n", encoding: "utf-8" },
+      { name: "schedule.json", content: JSON.stringify(manifest, null, 2) + "\n", encoding: "utf-8" },
     ];
     const commitSha = await publishGitCommit(env, files, !todayImage, !tomorrowImage);
     log(
