@@ -356,6 +356,14 @@ async function runPublisher(env) {
       ?? (previous?.today?.sha256 ? "published" : null);
     const previousTomorrowStatus = previous?.tomorrow?.status
       ?? (previous?.tomorrow?.sha256 ? "published" : null);
+    const todayStatusChangedAt =
+      previousTodayStatus === todayStatus && previous?.today?.expectedDate === todayDate
+        ? previous?.today?.statusChangedAt ?? previous?.publishedAt ?? now
+        : now;
+    const tomorrowStatusChangedAt =
+      previousTomorrowStatus === tomorrowStatus && previous?.tomorrow?.expectedDate === tomorrowDate
+        ? previous?.tomorrow?.statusChangedAt ?? previous?.publishedAt ?? now
+        : now;
     const todayChanged =
       previousTodayStatus !== todayStatus ||
       (previous?.today?.sha256 ?? null) !== (todayImage?.sha256 ?? null) ||
@@ -398,7 +406,7 @@ async function runPublisher(env) {
         : {
             status: "no_outages",
             expectedDate: todayDate,
-            statusChangedAt: now,
+            statusChangedAt: todayStatusChangedAt,
             optionChangedAt: options.pw_gpv_image_today.changedAt,
             file: null,
           },
@@ -415,7 +423,7 @@ async function runPublisher(env) {
         : {
             status: "no_outages",
             expectedDate: tomorrowDate,
-            statusChangedAt: now,
+            statusChangedAt: tomorrowStatusChangedAt,
             optionChangedAt: options.pw_gpv_image_tomorrow?.changedAt ?? null,
             file: null,
           },
