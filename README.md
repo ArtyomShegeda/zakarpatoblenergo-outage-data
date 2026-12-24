@@ -8,9 +8,9 @@ The Android app can consume the manifest and images over HTTPS. The app remains 
 
 ## Published files
 
-- `/schedule.json` — manifest, schema version, data version, publication time, expected Kyiv dates, image hashes and source option timestamps.
-- `/today.png` — today's source chart.
-- `/tomorrow.png` — tomorrow's source chart when available.
+- `/schedule.json` — manifest, schema version, data version, publication time, expected Kyiv dates, per-day status, image hashes and source option timestamps.
+- `/today.png` — today's source chart, only while Inneti has published one.
+- `/tomorrow.png` — tomorrow's source chart, only while Inneti has published one.
 
 The public URLs remain:
 
@@ -52,7 +52,8 @@ GitHub Actions is retained only for JavaScript syntax validation. It no longer p
 ## Update policy
 
 - The Worker checks the source every five minutes.
-- It publishes only when an image hash or expected Kyiv date changes, and always performs the initial migration into `docs/`.
-- A failed or invalid fetch does not replace the last published data.
-- Today's chart is mandatory; tomorrow's chart is optional.
+- It publishes only when an image hash, expected Kyiv date or per-day status changes, and always performs the initial migration into `docs/`.
+- An explicitly empty image path means `no_outages` for that day: the image is removed from the current Pages tree, while its previous versions remain in Git history. The Worker continues polling, so a chart published later is picked up.
+- A failed or invalid API request does not replace the last published data.
+- Today's and tomorrow's charts are independently optional; consumers must inspect each day's `status` before loading its image.
 - The current chart images are distributed as-is. Date recognition and outage-grid interpretation remain client-side responsibilities.
