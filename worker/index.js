@@ -351,15 +351,19 @@ async function runPublisher(env) {
     const tomorrowDate = getKyivDate(1);
     const now = new Date().toISOString();
     const todayStatus = todayImage ? "published" : "no_outages";
+    const tomorrowStatus = tomorrowImage ? "published" : "no_outages";
     const previousTodayStatus = previous?.today?.status
       ?? (previous?.today?.sha256 ? "published" : null);
+    const previousTomorrowStatus = previous?.tomorrow?.status
+      ?? (previous?.tomorrow?.sha256 ? "published" : null);
     const todayChanged =
       previousTodayStatus !== todayStatus ||
       (previous?.today?.sha256 ?? null) !== (todayImage?.sha256 ?? null) ||
       previous?.today?.expectedDate !== todayDate;
     const tomorrowChanged =
+      previousTomorrowStatus !== tomorrowStatus ||
       (previous?.tomorrow?.sha256 ?? null) !== (tomorrowImage?.sha256 ?? null) ||
-      (previous?.tomorrow?.expectedDate ?? null) !== (tomorrowImage ? tomorrowDate : null);
+      previous?.tomorrow?.expectedDate !== tomorrowDate;
 
     // Force the initial branch publication even when Pages already has identical files.
     if (
@@ -408,7 +412,13 @@ async function runPublisher(env) {
             optionChangedAt: tomorrowImage.optionChangedAt,
             file: "tomorrow.png",
           }
-        : null,
+        : {
+            status: "no_outages",
+            expectedDate: tomorrowDate,
+            statusChangedAt: now,
+            optionChangedAt: options.pw_gpv_image_tomorrow?.changedAt ?? null,
+            file: null,
+          },
     };
 
     const files = [
