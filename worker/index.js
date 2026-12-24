@@ -147,9 +147,8 @@ async function fetchOptions() {
   if (!Object.hasOwn(result, "pw_gpv_image_today")) {
     throw new Error("Today's schedule option is missing from the API response");
   }
-  if (!result.pw_gpv_image_today.path) {
-    throw new Error("Today's schedule image has not been published by the source");
-  }
+  // An empty today's image path is the source's normal "no planned outages" state.
+  // Keep polling on the next Cron run: a chart may still be published later today.
   return result;
 }
 
@@ -258,7 +257,7 @@ async function createBlob(env, content, encoding) {
   return result.sha;
 }
 
-async function publishGitCommit(env, files, removeTomorrow) {
+async function publishGitCommit(env, files, removeToday, removeTomorrow) {
   const ref = await githubRequest(
     env,
     `/repos/${OWNER}/${REPOSITORY}/git/ref/heads/${BRANCH}`,
@@ -277,6 +276,14 @@ async function publishGitCommit(env, files, removeTomorrow) {
       mode: "100644",
       type: "blob",
       sha: blobSha,
+    });
+  }
+  if (removeToday) {
+    entries.push({
+      path: "docs/today.png",
+      mode: "100644",
+      type: "blob",
+      sha: null,
     });
   }
   if (removeTomorrow) {
@@ -333,7 +340,6 @@ async function runPublisher(env) {
       downloadImage(options.pw_gpv_image_today, "Today's schedule image"),
       downloadImage(options.pw_gpv_image_tomorrow, "Tomorrow's schedule image"),
     ]);
-    if (!todayImage) throw new Error("Today's schedule image is unavailable");
 
     const branchManifest = await readJsonUrl(RAW_MANIFEST_URL, "current GitHub manifest");
     const previous = branchManifest ?? await readJsonUrl(
@@ -343,16 +349,26 @@ async function runPublisher(env) {
 
     const todayDate = getKyivDate(0);
     const tomorrowDate = getKyivDate(1);
+    const now = new Date().toISOString();
+    const todayStatus = todayImage ? "published" : "no_outages";
+    const previousTodayStatus = previous?.today?.status
+      ?? (previous?.today?.sha256 ? "published" : null);
     const todayChanged =
-      previous?.today?.sha256 !== todayImage.sha256 ||
+      previousTodayStatus !== todayStatus ||
+      (previous?.today?.sha256 ?? null) !== (todayImage?.sha256 ?? null) ||
       previous?.today?.expectedDate !== todayDate;
     const tomorrowChanged =
       (previous?.tomorrow?.sha256 ?? null) !== (tomorrowImage?.sha256 ?? null) ||
       (previous?.tomorrow?.expectedDate ?? null) !== (tomorrowImage ? tomorrowDate : null);
 
     // Force the initial branch publication even when Pages already has identical files.
-    if (branchManifest && !todayChanged && !tomorrowChanged && branchManifest.schemaVersion === 1) {
-      log("No chart changes detected; skipping GitHub publication");
+    if (
+      branchManifest &&
+      !todayChanged &&
+      !tomorrowChanged &&
+      branchManifest.schemaVersion === 1
+    ) {
+      log(`No schedule changes detected; today status=${todayStatus}; skipping GitHub publication`);
       return;
     }
 
@@ -362,19 +378,29 @@ async function runPublisher(env) {
     const manifest = {
       schemaVersion: 1,
       dataVersion,
-      publishedAt: new Date().toISOString(),
+      publishedAt: now,
       timezone: "Europe/Kyiv",
       source: "Zakarpattiaoblenergo / Inneti public options API",
-      today: {
-        expectedDate: todayDate,
-        sha256: todayImage.sha256,
-        width: todayImage.width,
-        height: todayImage.height,
-        optionChangedAt: todayImage.optionChangedAt,
-        file: "today.png",
-      },
+      today: todayImage
+        ? {
+            status: "published",
+            expectedDate: todayDate,
+            sha256: todayImage.sha256,
+            width: todayImage.width,
+            height: todayImage.height,
+            optionChangedAt: todayImage.optionChangedAt,
+            file: "today.png",
+          }
+        : {
+            status: "no_outages",
+            expectedDate: todayDate,
+            statusChangedAt: now,
+            optionChangedAt: options.pw_gpv_image_today.changedAt,
+            file: null,
+          },
       tomorrow: tomorrowImage
         ? {
+            status: "published",
             expectedDate: tomorrowDate,
             sha256: tomorrowImage.sha256,
             width: tomorrowImage.width,
@@ -386,14 +412,18 @@ async function runPublisher(env) {
     };
 
     const files = [
-      { name: "today.png", content: toBase64(todayImage.bytes), encoding: "base64" },
+      ...(todayImage
+        ? [{ name: "today.png", content: toBase64(todayImage.bytes), encoding: "base64" }]
+        : []),
       ...(tomorrowImage
         ? [{ name: "tomorrow.png", content: toBase64(tomorrowImage.bytes), encoding: "base64" }]
         : []),
-      { name: "schedule.json", content: JSON.stringify(manifest, null, 2) + "\n", encoding: "utf-8" },
+      { name: "schedule.json", content: JSON.stringify(manifest, null, 2) + "\\n", encoding: "utf-8" },
     ];
-    const commitSha = await publishGitCommit(env, files, !tomorrowImage);
-    log(`Published data version ${dataVersion} in commit ${commitSha}; today SHA-256=${todayImage.sha256}; tomorrow=${tomorrowImage ? tomorrowImage.sha256 : "not published"}`);
+    const commitSha = await publishGitCommit(env, files, !todayImage, !tomorrowImage);
+    log(
+      `Published data version ${dataVersion} in commit ${commitSha}; today status=${todayStatus}; today SHA-256=${todayImage?.sha256 ?? "none"}; tomorrow=${tomorrowImage ? tomorrowImage.sha256 : "not published"}`,
+    );
   } catch (error) {
     console.error(`Schedule publication failed: ${error.stack ?? error.message}`);
     throw error;
