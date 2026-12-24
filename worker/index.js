@@ -238,8 +238,11 @@ async function githubRequest(env, path, options = {}) {
     body = null;
   }
   if (!response.ok) {
+    const method = (options.method ?? "GET").toUpperCase();
     const detail = body?.message ?? text.slice(0, 500) ?? "unknown error";
-    throw new Error(`GitHub API ${response.status}: ${detail}`);
+    const extra = body?.errors ? `; errors=${JSON.stringify(body.errors)}` : "";
+    const documentation = body?.documentation_url ? `; docs=${body.documentation_url}` : "";
+    throw new Error(`GitHub API ${method} ${path} failed with HTTP ${response.status}: ${detail}${extra}${documentation}`);
   }
   return body;
 }
@@ -268,6 +271,23 @@ async function publishGitCommit(env, files, removeToday, removeTomorrow) {
     `/repos/${OWNER}/${REPOSITORY}/git/commits/${parentSha}`,
   );
 
+  // GitHub returns GitRPC::BadObjectState (422) when a deletion targets
+  // a path that is not present in the base tree. Check the current tree first:
+  // no_outages can be reported repeatedly while the corresponding PNG is
+  // already absent from the repository.
+  const currentTree = await githubRequest(
+    env,
+    `/repos/${OWNER}/${REPOSITORY}/git/trees/${parent.tree.sha}?recursive=1`,
+  );
+  if (currentTree.truncated) {
+    throw new Error("Current Git tree is truncated; refusing to publish an incomplete deletion set");
+  }
+  const existingPaths = new Set(
+    (currentTree.tree ?? [])
+      .filter((entry) => entry.type === "blob")
+      .map((entry) => entry.path),
+  );
+
   const entries = [];
   for (const file of files) {
     const blobSha = await createBlob(env, file.content, file.encoding);
@@ -278,21 +298,25 @@ async function publishGitCommit(env, files, removeToday, removeTomorrow) {
       sha: blobSha,
     });
   }
-  if (removeToday) {
+  if (removeToday && existingPaths.has("docs/today.png")) {
     entries.push({
       path: "docs/today.png",
       mode: "100644",
       type: "blob",
       sha: null,
     });
+  } else if (removeToday) {
+    log("Skipping deletion of docs/today.png: file is already absent from the current Git tree");
   }
-  if (removeTomorrow) {
+  if (removeTomorrow && existingPaths.has("docs/tomorrow.png")) {
     entries.push({
       path: "docs/tomorrow.png",
       mode: "100644",
       type: "blob",
       sha: null,
     });
+  } else if (removeTomorrow) {
+    log("Skipping deletion of docs/tomorrow.png: file is already absent from the current Git tree");
   }
 
   const tree = await githubRequest(
