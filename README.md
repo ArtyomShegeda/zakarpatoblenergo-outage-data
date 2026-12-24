@@ -29,7 +29,7 @@ In repository **Settings → Pages → Build and deployment**:
 3. Select folder `/docs`.
 4. Save.
 
-The Worker writes `docs/schedule.json`, `docs/today.png` and, when available, `docs/tomorrow.png` in one Git commit. Pages therefore builds each publication from a consistent repository snapshot.
+The Worker writes `docs/schedule.json` and whichever chart images are currently published in one Git commit. When Inneti leaves today's image option empty, the Worker publishes `today.status = "no_outages"` and removes `docs/today.png` from the current Pages tree. This is a normal source state, not a fetch failure; the Worker keeps checking every five minutes, so a chart published later that day is picked up. The deletion is a normal Git commit: the previous image remains recoverable from repository history. The same rule applies to an unavailable tomorrow image.
 
 ### Cloudflare Worker
 
